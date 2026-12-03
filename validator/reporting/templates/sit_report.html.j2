@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SIT Data Reconciliation Report — {{ result.run_name }}</title>
+  <title>SIT Data Reconciliation Report - {{ result.run_name }}</title>
   <style>
     :root {
-      --bg: #0f172a;
+      --bg: #0b1120;
+      --surface: #111827;
       --card-bg: #1e293b;
       --border: #334155;
       --text: #f8fafc;
@@ -14,126 +15,249 @@
       --pass: #10b981;
       --fail: #ef4444;
       --warn: #f59e0b;
-      --info: #3b82f6;
+      --error: #a855f7;
+      --accent: #38bdf8;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background-color: var(--bg);
       color: var(--text);
+      line-height: 1.55;
       padding: 2rem;
-      line-height: 1.5;
     }
-    .container { max-width: 1300px; margin: 0 auto; }
+
+    .container { max-width: 1440px; margin: 0 auto; }
+
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 2rem;
-      padding-bottom: 1.5rem;
       border-bottom: 1px solid var(--border);
+      padding-bottom: 1.5rem;
+      margin-bottom: 1.75rem;
+      flex-wrap: wrap;
+      gap: 1rem;
     }
-    h1 { font-size: 1.8rem; font-weight: 700; }
+
+    h1 { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.35rem; }
+
     .status-badge {
-      padding: 0.4rem 1rem;
+      padding: 0.45rem 1rem;
       border-radius: 9999px;
       font-weight: 700;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
+      display: inline-block;
     }
-    .badge-pass { background-color: rgba(16, 185, 129, 0.2); color: var(--pass); border: 1px solid var(--pass); }
-    .badge-fail { background-color: rgba(239, 68, 68, 0.2); color: var(--fail); border: 1px solid var(--fail); }
-    .badge-warn { background-color: rgba(245, 158, 11, 0.2); color: var(--warn); border: 1px solid var(--warn); }
-    .badge-skip { background-color: rgba(148, 163, 184, 0.2); color: var(--text-muted); border: 1px solid var(--text-muted); }
-    
+    .badge-pass { background-color: rgba(16, 185, 129, 0.16); color: var(--pass); border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-fail { background-color: rgba(239, 68, 68, 0.16); color: var(--fail); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .badge-error { background-color: rgba(168, 85, 247, 0.16); color: var(--error); border: 1px solid rgba(168, 85, 247, 0.4); }
+    .badge-skip { background-color: rgba(148, 163, 184, 0.16); color: var(--text-muted); border: 1px solid rgba(148, 163, 184, 0.3); }
+
+    .mini-pill {
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .pill-pass { color: var(--pass); background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); }
+    .pill-fail { color: var(--fail); background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.3); }
+    .pill-skip { color: var(--text-muted); background: rgba(148, 163, 184, 0.08); }
+
+    /* KPI Summary Cards */
     .summary-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 1rem;
-      margin-bottom: 2rem;
+      margin-bottom: 1.75rem;
     }
+
     .card {
       background-color: var(--card-bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1.25rem;
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem;
     }
-    .card-label { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem; }
-    .card-val { font-size: 1.8rem; font-weight: 700; }
 
-    .controls {
+    .card-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+    }
+    .card-val { font-size: 1.75rem; font-weight: 700; margin-top: 0.3rem; }
+    .card-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem; }
+
+    /* Analytics Visuals Grid */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    .panel {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: var(--text);
       display: flex;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
+      justify-content: space-between;
       align-items: center;
     }
-    input[type="text"] {
-      background-color: var(--card-bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 0.6rem 1rem;
-      border-radius: 6px;
-      font-size: 0.95rem;
-      flex-grow: 1;
-      outline: none;
+
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 1.75rem;
+      flex-wrap: wrap;
     }
-    select {
+    .donut-legend { display: flex; flex-direction: column; gap: 0.55rem; flex: 1; min-width: 160px; }
+    .legend-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.86rem; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 0.5rem; }
+
+    .bar-list { display: flex; flex-direction: column; gap: 0.85rem; }
+    .bar-item-head { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 0.3rem; }
+    .bar-track {
+      width: 100%;
+      height: 9px;
+      background-color: var(--surface);
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 9999px; transition: width 0.3s ease; }
+
+    /* Filter & Search Controls */
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+      align-items: center;
       background-color: var(--card-bg);
+      padding: 0.9rem 1rem;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      color: var(--text);
-      padding: 0.6rem 1rem;
-      border-radius: 6px;
-      font-size: 0.95rem;
-      outline: none;
     }
 
+    input[type="text"], select {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.55rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    input[type="text"] { flex: 1; min-width: 240px; }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+
+    .btn {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.55rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .results-count { font-size: 0.82rem; color: var(--text-muted); margin-left: auto; }
+
+    /* Table Accordion Items */
     .table-item {
       background-color: var(--card-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
-      margin-bottom: 1rem;
+      margin-bottom: 0.85rem;
       overflow: hidden;
     }
+
     .table-header {
-      padding: 1rem 1.25rem;
+      padding: 0.95rem 1.35rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
       cursor: pointer;
-      user-select: none;
+      transition: background-color 0.15s;
+      gap: 1rem;
+      flex-wrap: wrap;
     }
-    .table-header:hover { background-color: rgba(255, 255, 255, 0.02); }
-    .table-title { display: flex; align-items: center; gap: 0.75rem; font-weight: 600; font-size: 1.1rem; }
-    .table-meta { color: var(--text-muted); font-size: 0.85rem; }
+    .table-header:hover { background-color: rgba(255, 255, 255, 0.03); }
+
+    .table-title { display: flex; align-items: center; gap: 0.75rem; font-weight: 600; font-size: 1rem; flex-wrap: wrap; }
+    .table-meta { font-size: 0.84rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 
     .table-body {
-      padding: 1.25rem;
-      border-top: 1px solid var(--border);
-      background-color: rgba(15, 23, 42, 0.4);
       display: none;
+      padding: 1.25rem 1.5rem;
+      border-top: 1px solid var(--border);
+      background-color: rgba(11, 17, 32, 0.55);
     }
     .table-body.open { display: block; }
 
-    .tier-section { margin-bottom: 1.5rem; }
-    .tier-title { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; color: var(--info); display: flex; align-items: center; gap: 0.5rem; }
+    .tier-section { margin-bottom: 1.35rem; }
+    .tier-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 0.65rem;
+      border-left: 3px solid var(--accent);
+      padding-left: 0.65rem;
+    }
+
+    .scroll-table-wrap {
+      max-height: 360px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
 
     table.data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.88rem;
-      margin-top: 0.5rem;
+      font-size: 0.84rem;
     }
     table.data-table th, table.data-table td {
-      padding: 0.6rem 0.8rem;
-      border: 1px solid var(--border);
+      padding: 0.55rem 0.75rem;
+      border-bottom: 1px solid var(--border);
       text-align: left;
     }
-    table.data-table th { background-color: var(--card-bg); color: var(--text-muted); }
+    table.data-table th {
+      background-color: var(--surface);
+      color: var(--text-muted);
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
     table.data-table tr:nth-child(even) { background-color: rgba(255, 255, 255, 0.02); }
 
-    .diff-minus { color: var(--fail); }
-    .diff-plus { color: var(--pass); }
+    .diff-minus { color: var(--fail); font-family: monospace; }
+    .diff-plus { color: var(--pass); font-family: monospace; }
+    .alert-err {
+      padding: 0.8rem 1rem;
+      background-color: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 6px;
+      margin-bottom: 0.9rem;
+      color: #fca5a5;
+      font-size: 0.88rem;
+    }
   </style>
 </head>
 <body>
@@ -141,11 +265,14 @@
   <header>
     <div>
       <h1>SIT Data Reconciliation Report</h1>
-      <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem;">
+      <p class="subtitle">
         Run: <strong>{{ result.run_name }}</strong> &bull; Completed: {{ result.end_time_iso }}
       </p>
     </div>
-    <div>
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <span class="status-badge {{ 'badge-pass' if analytics.pass_rate_pct == 100 else ('badge-error' if analytics.pass_rate_pct == 0 else 'badge-fail') }}">
+        Pass Rate: {{ analytics.pass_rate_pct }}%
+      </span>
       {% if result.overall_status == 'PASSED' %}
         <span class="status-badge badge-pass">PASSED</span>
       {% else %}
@@ -154,73 +281,230 @@
     </div>
   </header>
 
+  <!-- Executive KPI Summary Cards -->
   <div class="summary-grid">
     <div class="card">
-      <div class="card-label">Total Tables</div>
-      <div class="card-val">{{ result.total_tables }}</div>
+      <div class="card-label">Overall Pass Rate</div>
+      <div class="card-val" style="color: {{ 'var(--pass)' if analytics.pass_rate_pct >= 95 else ('var(--warn)' if analytics.pass_rate_pct >= 50 else 'var(--fail)') }};">
+        {{ analytics.pass_rate_pct }}%
+      </div>
+      <div class="card-sub">{{ result.passed_tables }} of {{ result.total_tables }} tables passed</div>
     </div>
     <div class="card">
-      <div class="card-label">Passed</div>
-      <div class="card-val" style="color: var(--pass);">{{ result.passed_tables }}</div>
+      <div class="card-label">Failed / Error</div>
+      <div class="card-val" style="color: {{ 'var(--pass)' if result.failed_tables == 0 else 'var(--fail)' }};">
+        {{ result.failed_tables }}
+      </div>
+      <div class="card-sub">{{ analytics.failed_only_tables }} failed &bull; {{ analytics.error_tables }} errors &bull; {{ result.skipped_tables }} skipped</div>
     </div>
     <div class="card">
-      <div class="card-label">Failed</div>
-      <div class="card-val" style="color: var(--fail);">{{ result.failed_tables }}</div>
-    </div>
-    <div class="card">
-      <div class="card-label">Skipped</div>
-      <div class="card-val" style="color: var(--text-muted);">{{ result.skipped_tables }}</div>
-    </div>
-    <div class="card">
-      <div class="card-label">Total Rows</div>
+      <div class="card-label">Total Rows Compared</div>
       <div class="card-val">{{ "{:,}".format(result.total_rows_compared) }}</div>
+      <div class="card-sub">Across {{ result.total_tables }} dataset(s)</div>
     </div>
     <div class="card">
-      <div class="card-label">Duration</div>
-      <div class="card-val">{{ result.total_duration_seconds }}s</div>
+      <div class="card-label">Elapsed Duration</div>
+      <div class="card-val">{{ analytics.human_duration }}</div>
+      <div class="card-sub">{{ result.total_duration_seconds }}s total</div>
     </div>
     <div class="card">
-      <div class="card-label">Bytes Scanned</div>
-      <div class="card-val">{{ "{:,}".format(result.total_bytes_scanned or 0) }}</div>
+      <div class="card-label">Data Scanned</div>
+      <div class="card-val" style="color: var(--accent);">{{ analytics.human_bytes_scanned }}</div>
+      <div class="card-sub">{{ "{:,}".format(result.total_bytes_scanned or 0) }} bytes</div>
     </div>
     <div class="card">
-      <div class="card-label">Total Queries</div>
+      <div class="card-label">Queries Executed</div>
       <div class="card-val">{{ result.total_queries or 0 }}</div>
+      <div class="card-sub">Avg {{ "%.1f"|format((result.total_queries or 0) / (result.total_tables or 1)) }} / table</div>
     </div>
   </div>
 
-  <div class="controls">
-    <input type="text" id="searchInput" placeholder="Search table name..." onkeyup="filterTables()">
-    <select id="statusFilter" onchange="filterTables()">
-      <option value="ALL">All Statuses</option>
-      <option value="PASSED">Passed</option>
-      <option value="FAILED">Failed</option>
-      <option value="SKIPPED">Skipped</option>
-    </select>
+  <!-- Visual Analytics Row -->
+  <div class="analytics-grid">
+    <!-- Left Card: SVG Donut Chart -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Table Reconciliation Breakdown</span>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">{{ result.total_tables }} Total</span>
+      </div>
+      <div class="donut-wrap">
+        <svg width="130" height="130" viewBox="0 0 130 130">
+          <circle cx="65" cy="65" r="50" fill="none" stroke="var(--surface)" stroke-width="18" />
+          {% if analytics.donut.pass_len > 0 %}
+            <circle cx="65" cy="65" r="50" fill="none" stroke="var(--pass)" stroke-width="18"
+              stroke-dasharray="{{ analytics.donut.pass_len }} {{ analytics.donut.circ }}"
+              transform="rotate(-90 65 65)" />
+          {% endif %}
+          {% if analytics.donut.fail_len > 0 %}
+            <circle cx="65" cy="65" r="50" fill="none" stroke="var(--fail)" stroke-width="18"
+              stroke-dasharray="{{ analytics.donut.fail_len }} {{ analytics.donut.circ }}"
+              stroke-dashoffset="{{ analytics.donut.fail_offset }}"
+              transform="rotate(-90 65 65)" />
+          {% endif %}
+          {% if analytics.donut.err_len > 0 %}
+            <circle cx="65" cy="65" r="50" fill="none" stroke="var(--error)" stroke-width="18"
+              stroke-dasharray="{{ analytics.donut.err_len }} {{ analytics.donut.circ }}"
+              stroke-dashoffset="{{ analytics.donut.err_offset }}"
+              transform="rotate(-90 65 65)" />
+          {% endif %}
+          {% if analytics.donut.skip_len > 0 %}
+            <circle cx="65" cy="65" r="50" fill="none" stroke="var(--text-muted)" stroke-width="18"
+              stroke-dasharray="{{ analytics.donut.skip_len }} {{ analytics.donut.circ }}"
+              stroke-dashoffset="{{ analytics.donut.skip_offset }}"
+              transform="rotate(-90 65 65)" />
+          {% endif %}
+          <text x="65" y="62" text-anchor="middle" fill="var(--text)" font-size="18" font-weight="700">{{ analytics.pass_rate_pct }}%</text>
+          <text x="65" y="79" text-anchor="middle" fill="var(--text-muted)" font-size="10">PASS RATE</text>
+        </svg>
+
+        <div class="donut-legend">
+          <div class="legend-row">
+            <span><span class="legend-dot" style="background: var(--pass);"></span>Passed</span>
+            <strong>{{ result.passed_tables }} ({{ analytics.pass_rate_pct }}%)</strong>
+          </div>
+          <div class="legend-row">
+            <span><span class="legend-dot" style="background: var(--fail);"></span>Failed</span>
+            <strong>{{ analytics.failed_only_tables }} ({{ analytics.fail_rate_pct }}%)</strong>
+          </div>
+          <div class="legend-row">
+            <span><span class="legend-dot" style="background: var(--error);"></span>Error</span>
+            <strong>{{ analytics.error_tables }} ({{ analytics.error_rate_pct }}%)</strong>
+          </div>
+          <div class="legend-row">
+            <span><span class="legend-dot" style="background: var(--text-muted);"></span>Skipped</span>
+            <strong>{{ result.skipped_tables }} ({{ analytics.skip_rate_pct }}%)</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Middle Card: Tier-by-Tier Parity Health -->
+    <div class="panel">
+      <div class="panel-title"><span>3-Tier Parity Health</span></div>
+      <div class="bar-list">
+        <div>
+          <div class="bar-item-head">
+            <span>Tier 1 &mdash; Row Counts &amp; Volume</span>
+            <strong>{{ analytics.tier1_passed }}/{{ analytics.tier1_total }} ({{ analytics.tier1_pct }}%)</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ analytics.tier1_pct }}%; background: var(--pass);"></div>
+          </div>
+        </div>
+        <div>
+          <div class="bar-item-head">
+            <span>Tier 2 &mdash; Schema &amp; Type Parity</span>
+            <strong>{{ analytics.tier2_passed }}/{{ analytics.tier2_total }} ({{ analytics.tier2_pct }}%)</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ analytics.tier2_pct }}%; background: var(--accent);"></div>
+          </div>
+        </div>
+        <div>
+          <div class="bar-item-head">
+            <span>Tier 3 &mdash; Row-Level Data Parity</span>
+            <strong>{{ analytics.tier3_passed }}/{{ analytics.tier3_total }} ({{ analytics.tier3_pct }}%)</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ analytics.tier3_pct }}%; background: {{ 'var(--pass)' if analytics.tier3_pct >= 90 else 'var(--warn)' }};"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Card: Top Slowest Tables -->
+    <div class="panel">
+      <div class="panel-title"><span>Top Tables by Execution Time</span></div>
+      <div class="bar-list">
+        {% for b in analytics.top_duration_bars %}
+          <div>
+            <div class="bar-item-head">
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px;" title="{{ b.name }}">{{ b.name }}</span>
+              <span>{{ b.duration_human }}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: {{ b.pct }}%; background: {{ 'var(--pass)' if b.status == 'PASSED' else ('var(--error)' if b.status == 'ERROR' else 'var(--fail)') }};"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
 
+  <!-- Search, Filter & Sort Toolbar -->
+  <div class="controls">
+    <input type="text" id="searchInput" placeholder="🔍 Search table or schema name..." onkeyup="applyFilters()">
+    <select id="statusFilter" onchange="applyFilters()">
+      <option value="ALL">All Statuses</option>
+      <option value="PASSED">Passed Only</option>
+      <option value="FAILED">Failed Only</option>
+      <option value="ERROR">Errors Only</option>
+      <option value="SKIPPED">Skipped Only</option>
+      <option value="COUNT_MISMATCH">Tier 1: Count Mismatches</option>
+      <option value="SCHEMA_MISMATCH">Tier 2: Schema Mismatches</option>
+      <option value="DATA_MISMATCH">Tier 3: Data Mismatches</option>
+    </select>
+    <select id="sortSelect" onchange="sortTables()">
+      <option value="default">Sort: Default Order</option>
+      <option value="fail_first">Sort: Failures First</option>
+      <option value="slowest">Sort: Slowest First</option>
+      <option value="rows_desc">Sort: Most Rows</option>
+      <option value="name_asc">Sort: Name (A-Z)</option>
+    </select>
+    <button class="btn" onclick="toggleAll(true)">Expand All</button>
+    <button class="btn" onclick="toggleAll(false)">Collapse All</button>
+    <span class="results-count" id="visibleCount">Showing {{ result.table_results | length }} of {{ result.table_results | length }}</span>
+  </div>
+
+  <!-- Table List -->
   <div id="tableList">
     {% for tbl in result.table_results %}
-      <div class="table-item" data-name="{{ tbl.table_name | lower }}" data-status="{{ tbl.status }}">
+      {% set has_count_fail = tbl.count_result and not tbl.count_result.passed %}
+      {% set has_schema_fail = tbl.schema_result and not tbl.schema_result.passed %}
+      {% set has_data_fail = tbl.data_result and not tbl.data_result.passed %}
+      {% set rows_cnt = tbl.count_result.source_total_count if tbl.count_result else (tbl.data_result.total_rows_compared if tbl.data_result else 0) %}
+      <div class="table-item"
+           data-name="{{ tbl.table_name | lower }} {{ tbl.source_table | lower }} {{ tbl.target_table | lower }}"
+           data-status="{{ tbl.status }}"
+           data-count-fail="{{ '1' if has_count_fail else '0' }}"
+           data-schema-fail="{{ '1' if has_schema_fail else '0' }}"
+           data-data-fail="{{ '1' if has_data_fail else '0' }}"
+           data-duration="{{ tbl.execution_time_seconds }}"
+           data-rows="{{ rows_cnt }}"
+           data-idx="{{ loop.index0 }}">
         <div class="table-header" onclick="toggleDetails(this)">
           <div class="table-title">
             <span>{{ tbl.table_name }}</span>
             {% if tbl.status == 'PASSED' %}
-              <span class="status-badge badge-pass">PASSED</span>
+              <span class="status-badge badge-pass" style="padding: 0.25rem 0.7rem; font-size: 0.75rem;">PASSED</span>
             {% elif tbl.status == 'SKIPPED' %}
-              <span class="status-badge badge-skip">SKIPPED</span>
+              <span class="status-badge badge-skip" style="padding: 0.25rem 0.7rem; font-size: 0.75rem;">SKIPPED</span>
+            {% elif tbl.status == 'ERROR' %}
+              <span class="status-badge badge-error" style="padding: 0.25rem 0.7rem; font-size: 0.75rem;">ERROR</span>
             {% else %}
-              <span class="status-badge badge-fail">FAILED</span>
+              <span class="status-badge badge-fail" style="padding: 0.25rem 0.7rem; font-size: 0.75rem;">FAILED</span>
+            {% endif %}
+
+            {% if tbl.count_result %}
+              <span class="mini-pill {{ 'pill-pass' if tbl.count_result.passed else 'pill-fail' }}">Count</span>
+            {% endif %}
+            {% if tbl.schema_result %}
+              <span class="mini-pill {{ 'pill-pass' if tbl.schema_result.passed else 'pill-fail' }}">Schema</span>
+            {% endif %}
+            {% if tbl.data_result %}
+              <span class="mini-pill {{ 'pill-pass' if tbl.data_result.passed else 'pill-fail' }}">Data</span>
             {% endif %}
           </div>
           <div class="table-meta">
-            {{ tbl.source_table }} &rarr; {{ tbl.target_table }} &bull; {{ tbl.execution_time_seconds }}s
+            <span>{{ tbl.source_table }} &rarr; {{ tbl.target_table }}</span>
+            <span>&bull; {{ "{:,}".format(rows_cnt) }} rows</span>
+            <span>&bull; {{ tbl.execution_time_seconds }}s</span>
           </div>
         </div>
 
         <div class="table-body">
           {% if tbl.error_message %}
-            <div style="padding: 1rem; background-color: rgba(239, 68, 68, 0.1); border: 1px solid var(--fail); border-radius: 6px; margin-bottom: 1rem; color: var(--fail);">
+            <div class="alert-err">
               <strong>Execution Error:</strong> {{ tbl.error_message }}
             </div>
           {% endif %}
@@ -257,35 +541,31 @@
               </table>
 
               {% if tbl.count_result.partition_diffs %}
-                <h5 style="margin-top: 1rem; margin-bottom: 0.5rem; color: var(--text-muted);">Partition Breakdown ({{ tbl.count_result.partition_column }})</h5>
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Partition</th>
-                      <th>Source Count</th>
-                      <th>Target Count</th>
-                      <th>Delta</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for p in tbl.count_result.partition_diffs %}
+                <h5 style="margin-top: 0.85rem; margin-bottom: 0.45rem; color: var(--text-muted);">Partition Breakdown</h5>
+                <div class="scroll-table-wrap">
+                  <table class="data-table">
+                    <thead>
                       <tr>
-                        <td>{{ p.partition_key }}</td>
-                        <td>{{ p.source_count if p.source_count is not none else 'N/A' }}</td>
-                        <td>{{ p.target_count if p.target_count is not none else 'N/A' }}</td>
-                        <td>{{ "{:+,}".format(p.diff) }}</td>
-                        <td>
-                          {% if p.status == 'MATCH' %}
-                            <span style="color: var(--pass);">MATCH</span>
-                          {% else %}
-                            <span style="color: var(--fail);">{{ p.status }}</span>
-                          {% endif %}
-                        </td>
+                        <th>Partition</th>
+                        <th>Source</th>
+                        <th>Target</th>
+                        <th>Delta</th>
+                        <th>Status</th>
                       </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {% for p in tbl.count_result.partition_diffs[:50] %}
+                        <tr>
+                          <td>{{ p.partition_key }}</td>
+                          <td>{{ p.source_count }}</td>
+                          <td>{{ p.target_count }}</td>
+                          <td>{{ p.diff }}</td>
+                          <td style="color: {{ 'var(--pass)' if p.status == 'MATCH' else 'var(--fail)' }};">{{ p.status }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
               {% endif %}
             </div>
           {% endif %}
@@ -293,39 +573,44 @@
           <!-- Tier 2: Schema Validation -->
           {% if tbl.schema_result %}
             <div class="tier-section">
-              <div class="tier-title">Tier 2 &mdash; Cross-Dialect Schema Validation</div>
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Column</th>
-                    <th>Source Type</th>
-                    <th>Target Type</th>
-                    <th>Canonical Type</th>
-                    <th>Diff Type</th>
-                    <th>Message</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for s in tbl.schema_result.column_diffs %}
+              <div class="tier-title">
+                Tier 2 &mdash; Cross-Dialect Schema Validation
+                ({{ tbl.schema_result.column_diffs | length }} columns)
+              </div>
+              <div class="scroll-table-wrap">
+                <table class="data-table">
+                  <thead>
                     <tr>
-                      <td>{{ s.column_name }}</td>
-                      <td>{{ s.source_raw_type or '-' }}</td>
-                      <td>{{ s.target_raw_type or '-' }}</td>
-                      <td>{{ s.source_canonical_type or s.target_canonical_type }}</td>
-                      <td>
-                        {% if s.severity == 'OK' %}
-                          <span style="color: var(--pass);">{{ s.diff_type }}</span>
-                        {% elif s.severity == 'WARN' %}
-                          <span style="color: var(--warn);">{{ s.diff_type }}</span>
-                        {% else %}
-                          <span style="color: var(--fail);">{{ s.diff_type }}</span>
-                        {% endif %}
-                      </td>
-                      <td>{{ s.message }}</td>
+                      <th>Column</th>
+                      <th>Source Type</th>
+                      <th>Target Type</th>
+                      <th>Canonical Type</th>
+                      <th>Diff Type</th>
+                      <th>Message</th>
                     </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {% for s in tbl.schema_result.column_diffs %}
+                      <tr>
+                        <td>{{ s.column_name }}</td>
+                        <td>{{ s.source_raw_type or '-' }}</td>
+                        <td>{{ s.target_raw_type or '-' }}</td>
+                        <td>{{ s.source_canonical_type or s.target_canonical_type }}</td>
+                        <td>
+                          {% if s.severity == 'OK' %}
+                            <span style="color: var(--pass);">{{ s.diff_type }}</span>
+                          {% elif s.severity == 'WARN' %}
+                            <span style="color: var(--warn);">{{ s.diff_type }}</span>
+                          {% else %}
+                            <span style="color: var(--fail);">{{ s.diff_type }}</span>
+                          {% endif %}
+                        </td>
+                        <td>{{ s.message }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
             </div>
           {% endif %}
 
@@ -334,7 +619,7 @@
             <div class="tier-section">
               <div class="tier-title">Tier 3 &mdash; Row-Level Data Validation ({{ tbl.data_result.mode_used }})</div>
               {% if tbl.data_result.error %}
-                <div style="padding: 0.75rem; background-color: rgba(239, 68, 68, 0.1); border: 1px solid var(--fail); border-radius: 6px; margin-bottom: 0.75rem; color: var(--fail);">
+                <div class="alert-err">
                   <strong>Data Diff Error:</strong> {{ tbl.data_result.error }}
                 </div>
               {% endif %}
@@ -347,47 +632,52 @@
               </p>
 
               {% if tbl.data_result.mismatch_samples %}
-                <h5 style="margin-top: 1rem; margin-bottom: 0.5rem; color: var(--fail);">Mismatch Samples (Top {{ tbl.data_result.mismatch_samples | length }})</h5>
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Type</th>
-                      <th>Primary Key</th>
-                      <th>Column Differences (Source &rarr; Target)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for m in tbl.data_result.mismatch_samples %}
+                {% set preview_samples = tbl.data_result.mismatch_samples[:25] %}
+                <h5 style="margin-top: 1rem; margin-bottom: 0.5rem; color: var(--fail);">
+                  Mismatch Samples (Showing {{ preview_samples | length }} of {{ tbl.data_result.mismatch_samples | length }} captured — see mismatches.csv for full list)
+                </h5>
+                <div class="scroll-table-wrap">
+                  <table class="data-table">
+                    <thead>
                       <tr>
-                        <td>
-                          {% if m.diff_type == 'EXCLUSIVE_SOURCE' %}
-                            <span class="diff-minus">MISSING IN TARGET</span>
-                          {% elif m.diff_type == 'EXCLUSIVE_TARGET' %}
-                            <span class="diff-plus">EXTRA IN TARGET</span>
-                          {% else %}
-                            <span style="color: var(--warn);">VALUE DIFF</span>
-                          {% endif %}
-                        </td>
-                        <td>{{ m.key_values }}</td>
-                        <td>
-                          {% if m.column_diffs %}
-                            {% if result.include_sample_values %}
-                              {% for col, vals in m.column_diffs.items() %}
-                                <div><strong>{{ col }}:</strong> <span class="diff-minus">{{ vals[0] }}</span> &rarr; <span class="diff-plus">{{ vals[1] }}</span></div>
-                              {% endfor %}
-                            {% else %}
-                              {% for col, vals in m.column_diffs.items() %}
-                                <div><strong>{{ col }}:</strong> <span style="color: var(--warn);">[VALUE DIFF - REDACTED]</span></div>
-                              {% endfor %}
-                            {% endif %}
-                          {% else %}
-                            -
-                          {% endif %}
-                        </td>
+                        <th>Type</th>
+                        <th>Primary Key / Row Sample</th>
+                        <th>Column Differences (Source &rarr; Target)</th>
                       </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {% for m in preview_samples %}
+                        <tr>
+                          <td>
+                            {% if m.diff_type == 'EXCLUSIVE_SOURCE' %}
+                              <span class="diff-minus">MISSING IN TARGET</span>
+                            {% elif m.diff_type == 'EXCLUSIVE_TARGET' %}
+                              <span class="diff-plus">EXTRA IN TARGET</span>
+                            {% else %}
+                              <span style="color: var(--warn);">VALUE DIFF</span>
+                            {% endif %}
+                          </td>
+                          <td>{{ m.key_values }}</td>
+                          <td>
+                            {% if m.column_diffs %}
+                              {% if result.include_sample_values %}
+                                {% for col, vals in m.column_diffs.items() %}
+                                  <div><strong>{{ col }}:</strong> <span class="diff-minus">{{ vals[0] }}</span> &rarr; <span class="diff-plus">{{ vals[1] }}</span></div>
+                                {% endfor %}
+                              {% else %}
+                                {% for col, vals in m.column_diffs.items() %}
+                                  <div><strong>{{ col }}:</strong> <span style="color: var(--warn);">[VALUE DIFF - REDACTED]</span></div>
+                                {% endfor %}
+                              {% endif %}
+                            {% else %}
+                              -
+                            {% endif %}
+                          </td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
               {% endif %}
             </div>
           {% endif %}
@@ -403,18 +693,65 @@
     body.classList.toggle('open');
   }
 
-  function filterTables() {
+  function toggleAll(openState) {
+    document.querySelectorAll('.table-body').forEach(b => {
+      if (openState) b.classList.add('open');
+      else b.classList.remove('open');
+    });
+  }
+
+  function applyFilters() {
     const q = document.getElementById('searchInput').value.toLowerCase();
     const st = document.getElementById('statusFilter').value;
     const items = document.querySelectorAll('.table-item');
+    let visible = 0;
 
     items.forEach(el => {
-      const name = el.getAttribute('data-name');
+      const name = el.getAttribute('data-name') || '';
       const status = el.getAttribute('data-status');
+      const cFail = el.getAttribute('data-count-fail') === '1';
+      const sFail = el.getAttribute('data-schema-fail') === '1';
+      const dFail = el.getAttribute('data-data-fail') === '1';
+
       const matchName = !q || name.includes(q);
-      const matchStatus = (st === 'ALL') || (status === st);
-      el.style.display = (matchName && matchStatus) ? 'block' : 'none';
+      let matchStatus = false;
+      if (st === 'ALL') matchStatus = true;
+      else if (st === 'COUNT_MISMATCH') matchStatus = cFail;
+      else if (st === 'SCHEMA_MISMATCH') matchStatus = sFail;
+      else if (st === 'DATA_MISMATCH') matchStatus = dFail;
+      else matchStatus = (status === st);
+
+      const show = matchName && matchStatus;
+      el.style.display = show ? 'block' : 'none';
+      if (show) visible += 1;
     });
+
+    document.getElementById('visibleCount').textContent = `Showing ${visible} of ${items.length}`;
+  }
+
+  function sortTables() {
+    const mode = document.getElementById('sortSelect').value;
+    const container = document.getElementById('tableList');
+    const items = Array.from(container.querySelectorAll('.table-item'));
+
+    items.sort((a, b) => {
+      if (mode === 'fail_first') {
+        const rank = s => (s === 'ERROR' ? 0 : s === 'FAILED' ? 1 : s === 'SKIPPED' ? 2 : 3);
+        return rank(a.getAttribute('data-status')) - rank(b.getAttribute('data-status'));
+      }
+      if (mode === 'slowest') {
+        return parseFloat(b.getAttribute('data-duration')) - parseFloat(a.getAttribute('data-duration'));
+      }
+      if (mode === 'rows_desc') {
+        return parseInt(b.getAttribute('data-rows'), 10) - parseInt(a.getAttribute('data-rows'), 10);
+      }
+      if (mode === 'name_asc') {
+        return a.getAttribute('data-name').localeCompare(b.getAttribute('data-name'));
+      }
+      return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
+    });
+
+    items.forEach(el => container.appendChild(el));
   }
 </script>
 </body>

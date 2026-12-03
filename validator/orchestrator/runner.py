@@ -224,38 +224,56 @@ class BatchRunner:
                         if not schema_res.passed:
                             overall_passed = False
 
-                    # Tier 3: Data Diff (always runs even if count or schema failed)
+                    # Fail-fast evaluation before Tier 3 Data Diff
+                    skip_data = False
+                    ff_cfg = self.manifest.defaults.fail_fast
+
                     if "data" in active_tiers:
                         if schema_res and not schema_res.passed:
-                            logger.warning(
-                                f"[{tbl.name}] Schema validation failed, proceeding with Tier 3 Data Diff on common columns."
-                            )
-                        if count_res and not count_res.passed:
-                            logger.warning(
-                                f"[{tbl.name}] Count validation failed ({count_res.count_diff_pct:.1f}% diff), proceeding with Tier 3 Data Diff."
-                            )
+                            if ff_cfg.skip_data_on_schema_fail:
+                                logger.warning(
+                                    f"[{tbl.name}] Skipping Tier 3 Data Diff due to schema failure (fail_fast)."
+                                )
+                                skip_data = True
+                            else:
+                                logger.warning(
+                                    f"[{tbl.name}] Schema validation failed, proceeding with Tier 3 Data Diff on common columns."
+                                )
 
-                        logger.info(f"[{tbl.name}] Running Tier 3 Data Diff (mode={dd_cfg.mode}, scope={match_scope})...")
-                        data_res = retry_with_backoff(
-                            lambda: self.data_validator.validate(
-                                source_db=src_db,
-                                target_db=tgt_db,
-                                source_table=tbl.source.table,
-                                target_table=tbl.target.table,
-                                table_name=tbl.name,
-                                primary_keys=tbl.primary_keys,
-                                exclude_columns=tbl.exclude_columns,
-                                source_where=tbl.source.where,
-                                target_where=tbl.target.where,
-                                mode=dd_cfg.mode,
-                                match_scope=match_scope,
-                                bucket_count=dd_cfg.bucket_count,
-                                max_mismatch_samples=dd_cfg.max_mismatch_samples,
-                                float_abs_tol=dd_cfg.float_abs_tol,
+                        if (
+                            not skip_data
+                            and count_res
+                            and not count_res.passed
+                            and count_res.count_diff_pct > ff_cfg.skip_data_if_count_diff_pct_gt
+                        ):
+                            logger.warning(
+                                f"[{tbl.name}] Skipping Tier 3 Data Diff: count diff {count_res.count_diff_pct:.1f}% "
+                                f"> threshold {ff_cfg.skip_data_if_count_diff_pct_gt}%."
                             )
-                        )
-                        if not data_res.passed:
-                            overall_passed = False
+                            skip_data = True
+
+                        if not skip_data:
+                            logger.info(f"[{tbl.name}] Running Tier 3 Data Diff (mode={dd_cfg.mode}, scope={match_scope})...")
+                            data_res = retry_with_backoff(
+                                lambda: self.data_validator.validate(
+                                    source_db=src_db,
+                                    target_db=tgt_db,
+                                    source_table=tbl.source.table,
+                                    target_table=tbl.target.table,
+                                    table_name=tbl.name,
+                                    primary_keys=tbl.primary_keys,
+                                    exclude_columns=tbl.exclude_columns,
+                                    source_where=tbl.source.where,
+                                    target_where=tbl.target.where,
+                                    mode=dd_cfg.mode,
+                                    match_scope=match_scope,
+                                    bucket_count=dd_cfg.bucket_count,
+                                    max_mismatch_samples=dd_cfg.max_mismatch_samples,
+                                    float_abs_tol=dd_cfg.float_abs_tol,
+                                )
+                            )
+                            if not data_res.passed:
+                                overall_passed = False
 
                 except Exception as e:
                     logger.error(f"[{tbl.name}] Validation failed with error: {e}", exc_info=True)
@@ -265,9 +283,13 @@ class BatchRunner:
         # Propagate tier-level execution errors (e.g. ExpiredToken) so status becomes ERROR, not FAILED
         if not error_msg:
             tier_errors = [
-                getattr(r, "error", None)
-                for r in (count_res, schema_res, data_res)
-                if r is not None and getattr(r, "error", None)
+                err
+                for err in (
+                    getattr(r, "error", None)
+                    for r in (count_res, schema_res, data_res)
+                    if r is not None
+                )
+                if isinstance(err, str) and err
             ]
             if tier_errors:
                 error_msg = " | ".join(tier_errors)

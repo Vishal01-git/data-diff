@@ -418,64 +418,7 @@ def render_reconciliation_view() -> None:
             remove_table_from_queue(idx)
             st.rerun()
 
-    # col_act1, col_act2 = st.columns([1, 4])
-    # with col_act1:
-    #     if st.button("Clear Queue", use_container_width=True):
-    #         clear_table_queue()
-    #         st.rerun()
-
-    # with col_act2:
-    #     run_clicked = st.button("🚀 Run Batch Validation Now", type="primary", use_container_width=True)
-
-    # if run_clicked:
-    #     session_id = st.session_state.get("session_id", "local")
-    #     reports_dir = get_session_reports_dir(session_id)
-
-    #     manifest = SITManifest(
-    #         version="1.0",
-    #         run_name=f"ui_run_{session_id}_{int(time.time())}",
-    #         connections=connections,
-    #         defaults=DefaultsConfig(
-    #             tiers=tiers or ["count", "schema", "data"],
-    #             fail_fast=FailFastConfig(),
-    #             data_diff=DataDiffConfig(mode=selected_mode, match_scope=match_scope),
-    #             reporting=ReportingConfig(
-    #                 output_dir=str(reports_dir),
-    #                 include_sample_values=show_exact_values,
-    #             ),
-    #         ),
-    #         tables=queue,
-    #     )
-
-    #     runner = BatchRunner(
-    #         manifest=manifest,
-    #         max_workers=4,
-    #         resume=True,
-    #         include_sample_values=show_exact_values,
-    #     )
-
-    #     st.subheader("📡 Live Execution Progress & Logs")
-    #     prog_bar = st.progress(0.0, text="Initializing worker threads...")
-    #     status_box = st.empty()
-    #     log_box = st.empty()
-
-    #     result = run_batch_with_live_logs(
-    #         runner=runner,
-    #         total_tables=len(queue),
-    #         progress_bar=prog_bar,
-    #         status_placeholder=status_box,
-    #         log_placeholder=log_box,
-    #     )
-    #     st.session_state["current_result"] = result
-
-    #     if result.overall_status == "PASSED":
-    #         st.balloons()
-    #         st.success(f"🎉 Parity Verified! All {result.total_tables} tables passed.")
-    #     else:
-    #         st.error(f"⚠️ Validation finished with mismatches: {result.failed_tables}/{result.total_tables} tables failed.")
-
-    #     st.info("👉 Switch to the **📊 Results Dashboard** tab in the sidebar to inspect exact differing rows, columns, and download reports.")
-        # --- Resume / Run Name Selector ---
+    # --- Resume / Run Name Selector ---
     state_dir = Path(".validator_state")
     existing_runs = (
         sorted(
@@ -531,7 +474,7 @@ def render_reconciliation_view() -> None:
             connections=connections,
             defaults=DefaultsConfig(
                 tiers=tiers or ["count", "schema", "data"],
-                fail_fast=FailFastConfig(),
+                fail_fast=FailFastConfig(skip_data_on_schema_fail=False, skip_data_if_count_diff_pct_gt=100.0),
                 data_diff=DataDiffConfig(mode=selected_mode, match_scope=match_scope),
                 reporting=ReportingConfig(
                     output_dir=str(reports_dir),

@@ -10,7 +10,7 @@ from validator.reporting.exporters import (
     export_mismatches_csv,
     export_summary_json,
 )
-from validator.reporting.html_report import generate_html_report
+from validator.reporting.html_report import compute_report_analytics, generate_html_report
 
 
 def render_dashboard_view() -> None:
@@ -24,19 +24,42 @@ def render_dashboard_view() -> None:
         st.info("ℹ️ No validation results available yet. Run a reconciliation from the **🎯 Reconciliation Studio** tab to view live metrics.")
         return
 
+    analytics = compute_report_analytics(result)
+
     # Section 1: Executive KPI Cards
     kpi_col1, kpi_col2, kpi_col3, kpi_col4, kpi_col5, kpi_col6 = st.columns(6)
-    kpi_col1.metric("Total Tables", result.total_tables)
-    kpi_col2.metric("Passed", result.passed_tables, delta="Matched" if result.passed_tables > 0 else None)
+    kpi_col1.metric("Pass Rate", f"{analytics['pass_rate_pct']}%", delta=f"{result.passed_tables}/{result.total_tables} tables")
+    kpi_col2.metric("Passed", result.passed_tables)
     kpi_col3.metric(
-        "Failed",
+        "Failed / Error",
         result.failed_tables,
         delta=f"-{result.failed_tables}" if result.failed_tables > 0 else None,
         delta_color="inverse",
     )
     kpi_col4.metric("Total Rows", f"{result.total_rows_compared:,}")
-    kpi_col5.metric("Duration", f"{result.total_duration_seconds:.2f}s")
-    kpi_col6.metric("Bytes Scanned", f"{result.total_bytes_scanned:,}")
+    kpi_col5.metric("Duration", analytics["human_duration"])
+    kpi_col6.metric("Data Scanned", analytics["human_bytes_scanned"])
+
+    # Tier Health Progress Bars
+    t_col1, t_col2, t_col3 = st.columns(3)
+    with t_col1:
+        st.caption(f"Tier 1 Count Parity: **{analytics['tier1_passed']}/{analytics['tier1_total']} ({analytics['tier1_pct']}%)**")
+        st.progress(analytics["tier1_pct"] / 100.0)
+    with t_col2:
+        st.caption(f"Tier 2 Schema Parity: **{analytics['tier2_passed']}/{analytics['tier2_total']} ({analytics['tier2_pct']}%)**")
+        st.progress(analytics["tier2_pct"] / 100.0)
+    with t_col3:
+        st.caption(f"Tier 3 Data Parity: **{analytics['tier3_passed']}/{analytics['tier3_total']} ({analytics['tier3_pct']}%)**")
+        st.progress(analytics["tier3_pct"] / 100.0)
+
+    # Quick Re-queue Failed Tables action
+    if result.failed_tables > 0 and "table_queue" in st.session_state:
+        failed_names = {t.table_name for t in result.table_results if not t.passed}
+        if st.button(f"♻️ Keep Only {len(failed_names)} Failed/Error Table(s) in Queue for Re-run"):
+            st.session_state["table_queue"] = [
+                q for q in st.session_state["table_queue"] if q.name in failed_names
+            ]
+            st.success(f"Filtered queue to {len(st.session_state['table_queue'])} failed table(s). Switch to 🎯 Reconciliation Studio to re-run!")
 
     st.divider()
 
@@ -45,7 +68,7 @@ def render_dashboard_view() -> None:
 
     col_search, col_filter = st.columns([3, 1])
     search_q = col_search.text_input("🔍 Search Table Name", placeholder="Filter tables by name...").lower()
-    status_filter = col_filter.selectbox("Filter Status", ["ALL", "PASSED", "FAILED", "SKIPPED"])
+    status_filter = col_filter.selectbox("Filter Status", ["ALL", "PASSED", "FAILED", "ERROR", "SKIPPED"])
 
     filtered_tables = [
         t

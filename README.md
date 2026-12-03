@@ -298,5 +298,12 @@ pytest tests -v --cov=validator --cov-report=term-missing
 
 ---
 
+## 📚 Documentation
+
+- **[Practical User Guide (`uses.md`)](uses.md):** Step-by-step guide for analysts, QA teams, and Okta/Athena setup.
+- **[Developer & Architecture Guide (`docs/DEVELOPER_GUIDE.md`)](docs/DEVELOPER_GUIDE.md):** Internal architecture, 3-tier engine design, adding new dialects, and development workflow.
+
+---
+
 ## 📄 License
 This project is licensed under the terms of the [MIT License](LICENSE).

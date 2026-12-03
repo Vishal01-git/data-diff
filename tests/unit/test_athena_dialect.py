@@ -143,6 +143,33 @@ class TestAthenaDialect(unittest.TestCase):
         self.assertEqual(db.last_query_stats["query_id"], "test-query-id-123")
         self.assertEqual(db.last_query_stats["execution_time_in_millis"], 450)
 
+    def test_expired_token_reconnect_and_retry(self):
+        db = Athena.__new__(Athena)
+        db._filtered_connect_args = {"profile_name": "default", "region_name": "us-east-1"}
+
+        expired_cursor = MagicMock()
+        expired_cursor.execute.side_effect = Exception("ExpiredTokenException: security token included in the request is expired")
+
+        ok_cursor = MagicMock()
+        ok_cursor.description = [("col1",)]
+        ok_cursor.fetchall.return_value = [(42,)]
+        ok_cursor.data_scanned_in_bytes = 512
+
+        conn1 = MagicMock()
+        conn1.cursor.return_value = expired_cursor
+        conn2 = MagicMock()
+        conn2.cursor.return_value = ok_cursor
+
+        db._conn = conn1
+        with patch("data_diff.databases.athena.import_athena") as mock_import:
+            mock_pyathena = MagicMock()
+            mock_pyathena.connect.return_value = conn2
+            mock_import.return_value = mock_pyathena
+
+            res = db._query("SELECT 42")
+            self.assertEqual(res, [(42,)])
+            mock_pyathena.connect.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
