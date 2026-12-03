@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from data_diff import connect
 from validator.config.connections import ConnectionResolver
@@ -120,12 +121,15 @@ class TestE2EValidation(unittest.TestCase):
         self.assertGreater(len(table_map["payments"].data_result.mismatch_samples), 0)
 
         # Run 2: Test Checkpoint Resume
-        # orders passed in Run 1 -> in Run 2 with resume=True it should be SKIPPED
+        # orders & payments already completed in Run 1 -> resume=True reuses cached checkpoint results without re-querying
         resume_runner = BatchRunner(self.manifest, checkpoint_tracker=checkpoint, max_workers=2, resume=True)
-        resume_result = resume_runner.run()
+        with patch.object(resume_runner, "_validate_single_table", wraps=resume_runner._validate_single_table) as spy_validate:
+            resume_result = resume_runner.run()
+            self.assertEqual(spy_validate.call_count, 0)
 
         resume_table_map = {t.table_name: t for t in resume_result.table_results}
-        self.assertEqual(resume_table_map["orders"].status, "SKIPPED")
+        self.assertEqual(resume_table_map["orders"].status, "PASSED")
+        self.assertEqual(resume_table_map["payments"].status, "FAILED")
 
         # Test report generation across all 4 formats
         reports_dir = self.out_dir / "reports"

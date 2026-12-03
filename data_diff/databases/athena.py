@@ -155,6 +155,9 @@ class Athena(Database):
     region_name: Optional[str] = None
     use_glue_schema: bool = True
     last_query_stats: Dict[str, Any] = attrs.field(factory=dict)
+    total_bytes_scanned: int = 0
+    total_queries: int = 0
+    _filtered_connect_args: Dict[str, Any] = attrs.field(factory=dict)
     _conn: Any = None
 
     def __init__(self, **kw) -> None:
@@ -165,6 +168,8 @@ class Athena(Database):
         self.work_group = kw.get("work_group") or kw.get("workgroup") or "primary"
         self.use_glue_schema = kw.get("use_glue_schema", True)
         self.last_query_stats = {}
+        self.total_bytes_scanned = 0
+        self.total_queries = 0
 
         # Resolve region from kw or host (e.g. athena.us-east-1.amazonaws.com)
         region = kw.get("region_name") or kw.get("region")
@@ -204,19 +209,55 @@ class Athena(Database):
 
         # Only connect if pyathena is invoked and credentials/staging provided
         pyathena = import_athena()
-        filtered_args = {k: v for k, v in connect_args.items() if v is not None}
-        self._conn = pyathena.connect(**filtered_args)
+        self._filtered_connect_args = {k: v for k, v in connect_args.items() if v is not None}
+        self._conn = pyathena.connect(**self._filtered_connect_args)
+
+    def _reconnect(self) -> None:
+        """Re-establish Athena connection (re-reads refreshed Okta/AWS profile credentials)."""
+        args = getattr(self, "_filtered_connect_args", None)
+        if not args:
+            return
+        pyathena = import_athena()
+        try:
+            if self._conn:
+                self._conn.close()
+        except Exception:
+            pass
+        self._conn = pyathena.connect(**args)
 
     def _query(self, sql_code: str) -> list:
-        cursor = self._conn.cursor()
-        cursor.execute(sql_code)
-        self.last_query_stats = {
-            "data_scanned_in_bytes": getattr(cursor, "data_scanned_in_bytes", 0),
-            "query_id": getattr(cursor, "query_id", None),
-            "execution_time_in_millis": getattr(cursor, "execution_time_in_millis", None),
-        }
-        if cursor.description:
-            return cursor.fetchall()
+        for attempt in range(2):
+            try:
+                cursor = self._conn.cursor()
+                cursor.execute(sql_code)
+                rows = cursor.fetchall() if cursor.description else []
+                bytes_scanned = getattr(cursor, "data_scanned_in_bytes", 0) or 0
+                self.total_bytes_scanned = (getattr(self, "total_bytes_scanned", 0) or 0) + int(bytes_scanned)
+                self.total_queries = (getattr(self, "total_queries", 0) or 0) + 1
+                self.last_query_stats = {
+                    "data_scanned_in_bytes": bytes_scanned,
+                    "query_id": getattr(cursor, "query_id", None),
+                    "execution_time_in_millis": getattr(cursor, "execution_time_in_millis", None),
+                }
+                return rows
+            except Exception as e:
+                err_str = str(e)
+                is_token_err = any(
+                    tok in err_str
+                    for tok in ("ExpiredTokenException", "ExpiredToken", "InvalidToken", "security token included in the request is expired")
+                )
+                if is_token_err and attempt == 0 and getattr(self, "_filtered_connect_args", None):
+                    logger.warning("AWS/Okta session token expired mid-run. Attempting to reconnect with refreshed credentials...")
+                    try:
+                        self._reconnect()
+                        continue
+                    except Exception:
+                        pass
+                if is_token_err:
+                    raise RuntimeError(
+                        f"{err_str} — Please refresh your Okta/AWS login (e.g. saml2aws login) and re-run with --resume."
+                    ) from e
+                raise
         return []
 
     def close(self):

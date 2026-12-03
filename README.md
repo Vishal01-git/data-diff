@@ -103,9 +103,22 @@ Commands:
   diff             Run ad-hoc row-level data diff on a single table pair.
   check-schema     Run schema comparison between source and target tables.
   check-counts     Run row count and volume comparison between source and target tables.
+  ui               Launch the interactive web-based UI application in your browser.
 ```
 
-### 1. Batch SIT Validation (`run` or `validate`)
+### 1. Interactive Web Studio (`data-validator ui`)
+
+Launch the point-and-click browser interface designed for non-technical users, business analysts, and QA teams:
+
+```bash
+# Start the local Streamlit studio (opens http://localhost:8501 automatically)
+data-validator ui
+
+# Specify custom port or host
+data-validator ui --port 8501 --host localhost
+```
+
+### 2. Batch SIT Validation (`run` or `validate`)
 
 ```bash
 # Execute batch validation using a declarative manifest
@@ -282,6 +295,13 @@ ruff check .
 # Run full test suite with test coverage
 pytest tests -v --cov=validator --cov-report=term-missing
 ```
+
+---
+
+## 📚 Documentation
+
+- **[Practical User Guide (`uses.md`)](uses.md):** Step-by-step guide for analysts, QA teams, and Okta/Athena setup.
+- **[Developer & Architecture Guide (`docs/DEVELOPER_GUIDE.md`)](docs/DEVELOPER_GUIDE.md):** Internal architecture, 3-tier engine design, adding new dialects, and development workflow.
 
 ---
 

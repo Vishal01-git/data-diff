@@ -79,7 +79,7 @@ def retry_with_backoff(
 
 
 class BatchRunner:
-    """Orchestrates multi-table SIT runs with concurrency control, checkpoints, and fail-fast rules."""
+    """Orchestrates multi-table SIT runs with concurrency control and checkpoints."""
 
     def __init__(
         self,
@@ -89,12 +89,14 @@ class BatchRunner:
         max_workers: int = 4,
         resume: bool = False,
         include_sample_values: Optional[bool] = None,
+        progress_callback: Optional[Callable[[str, str], None]] = None,
     ) -> None:
         self.manifest = manifest
         self.resolver = resolver or ConnectionResolver(manifest.connections)
         self.checkpoint = checkpoint_tracker or CheckpointTracker(manifest.run_name)
         self.max_workers = max_workers
         self.resume = resume
+        self.progress_callback = progress_callback
         if include_sample_values is not None:
             self.include_sample_values = include_sample_values
         else:
@@ -116,6 +118,39 @@ class BatchRunner:
             self.connection_semaphores[conn_name] = threading.Semaphore(5)
         return self.connection_semaphores[conn_name]
 
+    @staticmethod
+    def _is_retryable_checkpoint_error(prev_data: Dict[str, Any]) -> bool:
+        """Return True if a checkpointed table failed due to an execution or token/auth error."""
+        if prev_data.get("status") == "ERROR":
+            return True
+
+        error_texts = [prev_data.get("error_message") or ""]
+        for tier_key in ("count_result", "schema_result", "data_result"):
+            tier_res = prev_data.get(tier_key)
+            if isinstance(tier_res, dict):
+                err = tier_res.get("error") or tier_res.get("error_message")
+                if err:
+                    error_texts.append(str(err))
+
+        combined = " ".join(error_texts).lower()
+        if not combined.strip():
+            return False
+
+        retry_keywords = (
+            "token",
+            "expired",
+            "expiredtoken",
+            "security token",
+            "credentials",
+            "unauthorized",
+            "accessdenied",
+            "access denied",
+            "authentication",
+            "timeout",
+            "throttl",
+        )
+        return any(kw in combined for kw in retry_keywords)
+
     def _validate_single_table(self, tbl: TableConfig) -> TableValidationResult:
         """Run all configured validation tiers for a single table."""
         start_time = time.time()
@@ -134,6 +169,7 @@ class BatchRunner:
         data_res: Optional[DataValidationResult] = None
         overall_passed = True
         error_msg: Optional[str] = None
+        active_tiers = tbl.tiers or self.manifest.defaults.tiers
 
         with sem1:
             with sem2:
@@ -141,11 +177,18 @@ class BatchRunner:
                     src_db = self.resolver.get_database(src_conn_name)
                     tgt_db = self.resolver.get_database(tgt_conn_name)
 
-                    active_tiers = tbl.tiers or self.manifest.defaults.tiers
+                    src_bytes_before = getattr(src_db, "total_bytes_scanned", 0) or 0
+                    tgt_bytes_before = getattr(tgt_db, "total_bytes_scanned", 0) or 0
+
+                    dd_cfg = tbl.data_diff or self.manifest.defaults.data_diff
+                    match_scope = tbl.match_scope or dd_cfg.match_scope
+
+                    if self.progress_callback:
+                        self.progress_callback(tbl.name, "RUNNING")
 
                     # Tier 1: Count & Volume
                     if "count" in active_tiers:
-                        logger.debug(f"[{tbl.name}] Running Tier 1 Count Validation...")
+                        logger.info(f"[{tbl.name}] Running Tier 1 Count Validation (scope={match_scope})...")
                         count_res = retry_with_backoff(
                             lambda: self.count_validator.validate(
                                 source_db=src_db,
@@ -157,6 +200,7 @@ class BatchRunner:
                                 target_where=tbl.target.where,
                                 partition_column=tbl.partition_column,
                                 threshold_pct=tbl.threshold_pct,
+                                match_scope=match_scope,
                             )
                         )
                         if not count_res.passed:
@@ -164,7 +208,7 @@ class BatchRunner:
 
                     # Tier 2: Schema Validation
                     if "schema" in active_tiers:
-                        logger.debug(f"[{tbl.name}] Running Tier 2 Schema Validation...")
+                        logger.info(f"[{tbl.name}] Running Tier 2 Schema Validation...")
                         schema_res = retry_with_backoff(
                             lambda: self.schema_validator.validate(
                                 source_db=src_db,
@@ -185,13 +229,23 @@ class BatchRunner:
                     ff_cfg = self.manifest.defaults.fail_fast
 
                     if "data" in active_tiers:
-                        if schema_res and not schema_res.passed and ff_cfg.skip_data_on_schema_fail:
-                            logger.warning(
-                                f"[{tbl.name}] Skipping Tier 3 Data Diff due to schema failure (fail_fast)."
-                            )
-                            skip_data = True
+                        if schema_res and not schema_res.passed:
+                            if ff_cfg.skip_data_on_schema_fail:
+                                logger.warning(
+                                    f"[{tbl.name}] Skipping Tier 3 Data Diff due to schema failure (fail_fast)."
+                                )
+                                skip_data = True
+                            else:
+                                logger.warning(
+                                    f"[{tbl.name}] Schema validation failed, proceeding with Tier 3 Data Diff on common columns."
+                                )
 
-                        if count_res and count_res.count_diff_pct > ff_cfg.skip_data_if_count_diff_pct_gt:
+                        if (
+                            not skip_data
+                            and count_res
+                            and not count_res.passed
+                            and count_res.count_diff_pct > ff_cfg.skip_data_if_count_diff_pct_gt
+                        ):
                             logger.warning(
                                 f"[{tbl.name}] Skipping Tier 3 Data Diff: count diff {count_res.count_diff_pct:.1f}% "
                                 f"> threshold {ff_cfg.skip_data_if_count_diff_pct_gt}%."
@@ -199,8 +253,7 @@ class BatchRunner:
                             skip_data = True
 
                         if not skip_data:
-                            logger.debug(f"[{tbl.name}] Running Tier 3 Data Diff...")
-                            dd_cfg = tbl.data_diff or self.manifest.defaults.data_diff
+                            logger.info(f"[{tbl.name}] Running Tier 3 Data Diff (mode={dd_cfg.mode}, scope={match_scope})...")
                             data_res = retry_with_backoff(
                                 lambda: self.data_validator.validate(
                                     source_db=src_db,
@@ -213,6 +266,7 @@ class BatchRunner:
                                     source_where=tbl.source.where,
                                     target_where=tbl.target.where,
                                     mode=dd_cfg.mode,
+                                    match_scope=match_scope,
                                     bucket_count=dd_cfg.bucket_count,
                                     max_mismatch_samples=dd_cfg.max_mismatch_samples,
                                     float_abs_tol=dd_cfg.float_abs_tol,
@@ -226,6 +280,20 @@ class BatchRunner:
                     overall_passed = False
                     error_msg = str(e)
 
+        # Propagate tier-level execution errors (e.g. ExpiredToken) so status becomes ERROR, not FAILED
+        if not error_msg:
+            tier_errors = [
+                err
+                for err in (
+                    getattr(r, "error", None)
+                    for r in (count_res, schema_res, data_res)
+                    if r is not None
+                )
+                if isinstance(err, str) and err
+            ]
+            if tier_errors:
+                error_msg = " | ".join(tier_errors)
+
         elapsed = round(time.time() - start_time, 3)
         status = "PASSED" if overall_passed else ("ERROR" if error_msg else "FAILED")
 
@@ -233,9 +301,14 @@ class BatchRunner:
         tbl_bytes_scanned = 0
         tbl_queries = 0
         try:
-            if hasattr(src_db, "last_query_stats") and isinstance(src_db.last_query_stats, dict):
+            if hasattr(src_db, "total_bytes_scanned"):
+                tbl_bytes_scanned += max(0, (getattr(src_db, "total_bytes_scanned", 0) or 0) - src_bytes_before)
+            elif hasattr(src_db, "last_query_stats") and isinstance(src_db.last_query_stats, dict):
                 tbl_bytes_scanned += src_db.last_query_stats.get("data_scanned_in_bytes", 0) or 0
-            if hasattr(tgt_db, "last_query_stats") and isinstance(tgt_db.last_query_stats, dict):
+
+            if hasattr(tgt_db, "total_bytes_scanned"):
+                tbl_bytes_scanned += max(0, (getattr(tgt_db, "total_bytes_scanned", 0) or 0) - tgt_bytes_before)
+            elif hasattr(tgt_db, "last_query_stats") and isinstance(tgt_db.last_query_stats, dict):
                 tbl_bytes_scanned += tgt_db.last_query_stats.get("data_scanned_in_bytes", 0) or 0
         except Exception:
             pass
@@ -245,7 +318,7 @@ class BatchRunner:
             tbl_queries += 2
         if "schema" in active_tiers:
             tbl_queries += 2
-        if "data" in active_tiers and not skip_data:
+        if "data" in active_tiers and data_res is not None:
             tbl_queries += 2
 
         # Redact mismatch samples if include_sample_values is False
@@ -289,6 +362,9 @@ class BatchRunner:
             result_data=result.model_dump(),
         )
 
+        if self.progress_callback:
+            self.progress_callback(tbl.name, status)
+
         return result
 
     def run(self) -> BatchValidationResult:
@@ -302,13 +378,20 @@ class BatchRunner:
 
         # Check for resumable checkpoints
         for tbl in self.manifest.tables:
-            if self.resume and self.checkpoint.is_completed_and_passed(tbl.name):
-                logger.info(f"Resuming: table '{tbl.name}' already passed previously. Skipping.")
+            if self.resume:
                 prev_data = self.checkpoint.get_table_result(tbl.name)
-                if prev_data:
+                if (
+                    prev_data
+                    and prev_data.get("status") in ("PASSED", "FAILED")
+                    and not self._is_retryable_checkpoint_error(prev_data)
+                ):
+                    logger.info(
+                        f"Resuming: table '{tbl.name}' already completed ({prev_data.get('status')}). Skipping."
+                    )
                     res = TableValidationResult.model_validate(prev_data)
-                    res.status = "SKIPPED"
                     table_results.append(res)
+                    if self.progress_callback:
+                        self.progress_callback(tbl.name, res.status)
                     continue
 
             tables_to_run.append(tbl)
